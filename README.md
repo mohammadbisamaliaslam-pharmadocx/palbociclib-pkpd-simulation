@@ -5,7 +5,7 @@
 **Supervisor:** Dr. Zubair Anwar
 **ORCID:** 0009-0001-2000-0417
 **GitHub:** https://github.com/mohammadbisamaliaslam-pharmadocx/palbociclib-pkpd-simulation
-**License:** MIT | **Version:** 2.0 | **Date:** May 2026
+**License:** MIT | **Version:** 2.0 | **Date:** December 2026
 
 ---
 
@@ -31,17 +31,31 @@ parameters (Royer et al. 2021 [PMID:33668400]) and pharmacodynamic parameters
 (Courlet et al. 2022 [PMID:35890213]). The TDM intervention framework replicates
 the 5-tier Cmin classification system of Leenhardt et al. 2022 [PMID:35397465].
 
-All parameters trace to a single source of truth (`data/parameters.RData`).
-All sensitivity values are computed analytically — nothing hardcoded.
+Two dose-reduction scenarios are reported side by side (see
+[Dose-Reduction Scenarios](#dose-reduction-scenarios)):
+
+- **Scenario 1 (base case):** dose reduction for the 36.4% of patients with the
+  highest exposure, matching the pooled PALOMA dose-modification rate.
+- **Scenario 2 (algorithm-restricted):** dose reduction only where the 5-tier
+  algorithm says REDUCE (Cmin ≥ 100 ng/mL, 14.3% of patients).
+
+A probabilistic sensitivity analysis (10,000 iterations) is run for both
+scenarios.
+
+Core parameters trace to a single source of truth (`data/parameters.RData`).
+The one-way and two-way sensitivity values are computed analytically.
+`src/09_psa.R` is standalone: its base-case inputs (costs, scenario risks) are
+written into the script and must be kept in sync with `01_model_setup.R`, and
+its Scenario 2 inputs are taken from the script 07 tier table.
 Reproducibility: `set.seed(12345)`.
 
 ---
 
-## Key Results (n = 1,000 virtual patients, seed = 12345)
+## Key Results (Scenario 1, base case; n = 1,000 virtual patients, seed = 12345)
 
 | Outcome | Value | Reference |
 |---------|-------|-----------|
-| Mean Cmin (PK model) | 70.0 ng/mL | Published: 74.1 ng/mL (Leenhardt 2022) |
+| Mean Cmin (PK model) | 69.9 ng/mL | Published: 74.1 ng/mL (Leenhardt 2022) |
 | Baseline G3/4 Neutropenia | **66.0%** | PALOMA-2 target: 66.4% ✓ |
 | TDM-Guided G3/4 Risk | **50.4%** | Model |
 | Absolute Risk Reduction (ARR) | **15.6%** | Model |
@@ -59,6 +73,98 @@ Reproducibility: `set.seed(12345)`.
 
 ---
 
+## Dose-Reduction Scenarios
+
+The model's result depends on **who receives the TDM-guided dose reduction**.
+Two scenarios are defined, and both are computed from the same simulated
+population (`src/10_scenario_comparison.R`).
+
+| Metric | Scenario 1 — Base case | Scenario 2 — Algorithm-restricted |
+|--------|------------------------|-----------------------------------|
+| Definition | Dose reduction for the 36.4% of patients with the highest exposure (Cmin ≥ ~75.8 ng/mL), matching the pooled PALOMA dose-modification rate | Dose reduction only for patients the 5-tier algorithm labels REDUCE (Tiers 4–5, Cmin ≥ 100 ng/mL) |
+| Patients dose-reduced | 364 (36.4%) | 143 (14.3%) |
+| ARR | **15.6%** | **6.1%** |
+| NNT | **6.4** | **16.3** |
+| Cases prevented per 1,000 | 156 | 61 |
+| Net savings per 1,000 | **$3,213,045** | **$1,047,827** |
+| ROI | 918% | 299% |
+
+**Notes:**
+
+- The 75.8 ng/mL cut-point in Scenario 1 is **not a clinical threshold**. It is
+  the Cmin above which 36.4% of simulated patients fall, chosen to match the
+  pooled PALOMA dose-modification rate. The clinically defined threshold is
+  100 ng/mL (Scenario 2).
+- 221 of the 364 patients in Scenario 1 are labelled CONTINUE by the algorithm
+  (Tier 3, Cmin 70–100 ng/mL). That is why Scenario 2 gives a smaller benefit.
+- Net savings depend strongly on the Cmin cut-off used for dose reduction
+  (`outputs/10_Threshold_Table.csv`):
+
+| Reduce if Cmin ≥ (ng/mL) | Patients reduced | ARR | NNT | Net savings per 1,000 |
+|--------------------------|------------------|-----|-----|-----------------------|
+| 75.8 | 364 | 15.7% | 6.3 | $3,246,825 |
+| 80 | 310 | 13.4% | 7.5 | $2,705,602 |
+| 90 | 209 | 9.0% | 11.2 | $1,696,315 |
+| **100** | **143** | **6.1%** | **16.3** | **$1,047,827** |
+| 125 | 50 | 2.2% | 46.4 | $142,566 |
+| 150 | 21 | 0.9% | 112.0 | −$146,093 |
+
+The 75.8 row is computed at patient level and differs slightly from the
+engine's expected-value result of $3,213,045.
+
+---
+
+## Probabilistic Sensitivity Analysis
+
+`src/09_psa.R` runs 10,000 iterations (seed 12345) for each scenario. Each
+iteration draws the inputs below and recomputes ARR, NNT and net savings.
+
+| Input | Scenario 1 mean | Scenario 2 mean | Distribution |
+|-------|-----------------|-----------------|--------------|
+| Share of patients dose-reduced | 0.364 | 0.143 | Beta (effective sample size 500, assumed) |
+| Baseline G3/4 risk, reduced patients | 0.95 | 0.943 | Beta (ESS 300, assumed) |
+| Post-TDM G3/4 risk, reduced patients | 0.51 | 0.515 | Beta (ESS 100, assumed) |
+| Hospitalization cost (USD) | 22,839 | 22,839 | Gamma, 95% range $11,337–$35,899 |
+| TDM assay cost per patient (USD) | 350 | 350 | Gamma, 95% range $150–$500 |
+
+The effective sample sizes are analyst assumptions, because the source papers
+do not report distributions for the scenario risks. The Scenario 2 means are
+realised values from one simulated population (script 07 tier table).
+
+| Per 1,000 patients | Scenario 1 | Scenario 2 |
+|--------------------|------------|------------|
+| ARR, mean (95% interval) | 16.0% (12.0–20.3) | 6.1% (4.3–8.2) |
+| NNT, median (95% interval) | 6.3 (4.9–8.3) | 16.5 (12.2–23.3) |
+| **Net savings, mean (95% interval)** | **$3.33M ($1.48M–$5.84M)** | **$1.05M ($0.30M–$2.11M)** |
+| ROI, median (95% interval) | 939% (363–2,204) | 296% (73–801) |
+| **P(cost-saving)** | **100%** (10,000/10,000) | **99.9%** (9,994/10,000) |
+| Largest driver of net savings (Spearman) | Hospitalization cost (0.895) | Hospitalization cost (0.830) |
+
+The PSA mean for Scenario 1 ($3.33M) is above the engine value ($3.21M) because
+the PSA is centred on the analytic ARR (16.0%) rather than the realised ARR
+(15.6%).
+
+### Hospitalization-Cost Assumption
+
+The base case applies the $22,839 cost to **every** G3/4 neutropenia event.
+Palbociclib neutropenia is mostly afebrile, so this is a strong assumption.
+`09_psa.R` therefore re-prices each iteration assuming only a fraction of G3/4
+events carry the cost:
+
+| Fraction of G3/4 events costly | Scenario 1: mean net savings | Scenario 1: P(cost-saving) | Scenario 2: mean net savings | Scenario 2: P(cost-saving) |
+|--------------------------------|------------------------------|----------------------------|------------------------------|----------------------------|
+| 100% | $3,325,123 | 100.0% | $1,054,408 | 99.9% |
+| 75% | $2,406,519 | 100.0% | $703,490 | 99.5% |
+| 50% | $1,487,915 | 100.0% | $352,572 | 94.9% |
+| 25% | $569,311 | 98.9% | $1,654 | 48.9% |
+| 10% | $18,148 | 53.8% | −$208,896 | 1.5% |
+| 5% | −$165,573 | 5.4% | −$279,080 | 0.0% |
+
+TDM remains cost-saving if about **10% or more** of G3/4 events carry the cost
+(Scenario 1), or about **25% or more** (Scenario 2).
+
+---
+
 ## Model Architecture
 
 ### Component 1 — PK Distribution (Mechanistic)
@@ -73,7 +179,7 @@ Cmin_ss = (D/V_i) × [Ka/(Ka − ke_i)] ×
 
 Individual CL/F and V/F are sampled from log-normal distributions using
 published IIV parameters (Royer et al. 2021). This produces a population
-Cmin distribution with mean 70 ng/mL, consistent with the published clinical
+Cmin distribution with mean 69.9 ng/mL, consistent with the published clinical
 median of 74.1 ng/mL (Leenhardt 2022 [PMID:35456675]).
 
 ### Component 2 — Scenario Risk Assignment (Calibrated)
@@ -85,8 +191,11 @@ entire clinical Cmin range of 40–150 ng/mL, precluding mechanistic
 risk discrimination. See METHODS.md Section 2.3 for the flat-curve
 documentation table.
 
-The 36.4% intervention rate is calibrated to the observed dose modification
-rate from pooled PALOMA-1/2/3 (Loibl et al. 2020 [PMC7068918]).
+The post-TDM risk reduction is therefore a **scenario assumption** calibrated to
+published data. It is not a prediction of the PK/PD model.
+
+The 36.4% intervention rate (Scenario 1) is calibrated to the observed dose
+modification rate from pooled PALOMA-1/2/3 (Loibl et al. 2020 [PMC7068918]).
 
 ---
 
@@ -103,7 +212,7 @@ Real-world TDM study, n = 124 patients, 151 samples, 500-replicate bootstrap.
 | F (oral bioavailability) | 0.46 | — | FDA label |
 
 Cross-source validation: CL/F = 58.3 L/h is within the published adult range
-of 58.0–67.0 L/h across five independent sources (MAPE = 6.8%; threshold <20%).
+of 58.3–67.0 L/h across five independent sources (MAPE = 6.8%; threshold <20%).
 
 ---
 
@@ -140,6 +249,10 @@ Source: Leenhardt et al. 2022 [PMID:35397465]
 **Sampling:** Cycle 2, Day 15 (steady-state trough, pre-dose)
 **Assay:** LC-MS/MS validated (LOQ ≤ 1 ng/mL); cost $350/sample
 
+In the simulated population (n = 1,000): Tier 1, 132 patients (13.2%);
+Tier 2, 435 (43.5%); Tier 3, 290 (29.0%); Tier 4, 122 (12.2%); Tier 5,
+21 (2.1%). The algorithm recommends dose reduction for 143 patients (14.3%).
+
 ---
 
 ## Cost Model
@@ -151,11 +264,14 @@ Applied as a **probability-weighted composite expected value** per patient
 neutropenia inclusive of outpatient and inpatient components.
 
 Note: Palbociclib-induced G3/4 neutropenia is predominantly afebrile
-(<2% febrile NP across PALOMA trials). The composite cost approach
-explicitly acknowledges this heterogeneity.
+(<2% febrile NP across PALOMA trials). The composite cost approach assumes
+every G3/4 event carries the full cost; this assumption is tested in the
+[Hospitalization-Cost Assumption](#hospitalization-cost-assumption) analysis.
 
 **Sensitivity range:** $11,337 (Kuderer 2015 ASH, breast-specific) to
 $35,899 (Flanigan et al. 2024 [PMID:38777864], most recent real-world).
+
+**TDM assay cost:** $350 per patient (range $150–$500).
 
 ---
 
@@ -163,6 +279,7 @@ $35,899 (Flanigan et al. 2024 [PMID:38777864], most recent real-world).
 
 ```
 palbociclib-pkpd-simulation/
+├── run.R                              # Master script — runs all 11 steps in order
 ├── src/
 │   ├── 01_model_setup.R           # Single source of truth — all parameters
 │   ├── 02_simulation_engine.R     # Monte Carlo; PK distribution; scenario risks
@@ -172,9 +289,11 @@ palbociclib-pkpd-simulation/
 │   ├── 06_validation.R            # Three-tier validation framework; figures
 │   ├── 07_tdm_algorithm.R         # 5-tier classifier; exposure-response figures
 │   ├── 08_cost_visualisation.R    # Cost breakdown; waterfall; NNT infographic
+│   ├── 09_psa.R                   # Probabilistic sensitivity analysis (both scenarios)
+│   └── 10_scenario_comparison.R   # Scenario 1 vs 2; Cmin threshold table
 ├── data/
 │   └── parameters.RData           # Single source of truth (auto-generated)
-├── outputs/                       # CSV results (auto-generated)
+├── outputs/                       # CSV results (auto-generated; regenerate with run.R)
 ├── figures/                       # Publication-ready figures (auto-generated)
 ├── DESCRIPTION                    # R package metadata
 ├── METHODS.md                     # Full methodology documentation
@@ -187,16 +306,24 @@ palbociclib-pkpd-simulation/
 ## Quick Start
 
 ```r
-# Run all scripts in sequence
-source("src/01_model_setup.R")
-source("src/02_simulation_engine.R")
-source("src/03_sensitivity_analysis.R")
-source("src/04_report_generator.R")
-source("src/05_data_import.R")
-source("src/06_validation.R")
-source("src/07_tdm_algorithm.R")
-source("src/08_cost_visualisation.R")
+# Run the full pipeline (11 steps, about 20 seconds)
+source("run.R")
 ```
+
+Run from the project root (the folder containing `run.R`).
+
+To run a single PSA scenario by hand:
+
+```r
+psa_scenario <- "broad"       # Scenario 1 (base case); or "algorithm" for Scenario 2
+source("src/09_psa.R")
+rm(psa_scenario)
+```
+
+PSA outputs are written with a `_broad` or `_algorithm` suffix
+(`outputs/09_PSA_*`, `figures/09_PSA_*`). `src/10_scenario_comparison.R` needs
+`outputs/07_TDM_Classified_Population.csv`, so run `run.R` (or scripts 01–07)
+first.
 
 **Requirements:** Base R ≥ 4.0.0. No tidyverse required for core scripts.
 
@@ -206,7 +333,7 @@ source("src/08_cost_visualisation.R")
 
 | Tier | Test | Result |
 |------|------|--------|
-| Tier 1 — PK | Mean Cmin vs Leenhardt 2022 | PASS (70.0 vs 74.1 ng/mL) |
+| Tier 1 — PK | Mean Cmin vs Leenhardt 2022 | PASS (69.9 vs 74.1 ng/mL) |
 | Tier 1 — PK | IQR width consistency | PASS |
 | Tier 1 — PK | CV% range | PASS |
 | Tier 1 — PK | Median Cmin | PASS |
@@ -216,33 +343,70 @@ source("src/08_cost_visualisation.R")
 | Tier 2 — Calibration | ARR | PASS (derived) |
 | Tier 3 — Cross-source | CL/F MAPE across 5 sources (<20%) | PASS (6.8%) |
 
+The Tier 2 calibration targets apply to Scenario 1. In Scenario 2 the NNT is
+16.3, because fewer patients are dose-reduced.
+
+**External check** (`05_data_import.R`): against a cohort reconstructed from
+published Leenhardt 2022 summary statistics (n = 58), the Emax model's mean
+predicted G3/4 risk (77.5%) differs from the observed rate (62.1%) by
+15.4 percentage points. This is reported as a limitation.
+
 ---
 
 ## Conference Presentations
 
 | Conference | Status | Abstract |
 |-----------|--------|---------|
-| ASHP Midyear Clinical Meeting 2026 | Pending | Palbociclib TDM, NNT=6.4, ARR=15.6% |
-| ACoP Annual Meeting 2026, Maryland | Pending | Proposal ID: 2354016 |
-| CETPS 2026 | ✅ Accepted | 1ST Position |
+| ASHP Midyear Clinical Meeting 2026 | Submitted | Abstract ID: 2495462 |
+| ACoP Annual Meeting 2026, Maryland | Withdrawn | Proposal ID: 2354016 |
+| CETPS 2026 | ✅ Accepted | Best Poster |
 | NIHC 2026, NUST | ✅ Accepted | Domestic poster |
 
 ---
 
 ## Sensitivity Analysis Summary
 
-**One-way SA (6 parameters, computed):**
+**One-way SA (6 parameters, computed; net savings per 1,000 patients):**
 
-| Parameter | Low | Base | High |
-|-----------|-----|------|------|
-| Hospitalization cost | $0.9M | $3.21M | $5.5M |
-| ARR magnitude | $1.3M | $3.21M | $5.6M |
-| TDM assay cost | $3.4M | $3.21M | $3.1M |
+| Parameter | Lowest | Base | Highest |
+|-----------|--------|------|---------|
+| Hospitalization cost ($11,337–$35,899) | $1.42M | $3.21M | $5.25M |
+| ARR magnitude (8%–24%) | $1.48M | $3.21M | $5.13M |
+| TDM assay cost ($150–$500) | $3.06M | $3.21M | $3.41M |
+| Baseline G3/4 risk | $0.46M | $3.21M | $4.57M |
+| Dose modification rate | $2.66M | $3.21M | $3.67M |
+| Post-TDM G3/4 risk | $1.49M | $3.21M | $5.60M |
+
+Ranges for the last three parameters are in `outputs/03_One_Way_SA.csv`.
 
 **Two-way SA (10×10 grid = 100 scenarios):**
 - Variables: Hospitalization cost ($11,337–$35,899) × ARR (8%–24%)
 - Break-even ARR = **1.5%** at base hospitalization cost ($22,839)
 - Positive savings: **100% of 100 scenarios**
+
+**Probabilistic SA:** see [Probabilistic Sensitivity Analysis](#probabilistic-sensitivity-analysis).
+
+---
+
+## Key Limitations
+
+Full disclosure is in [LIMITATIONS.md](LIMITATIONS.md). The main points for
+interpreting the results:
+
+- The post-TDM risk reduction is a calibrated scenario assumption. The Emax
+  model is nearly flat across the clinical Cmin range and does not drive the
+  results.
+- The Emax model's prediction error against the reconstructed external cohort
+  is 15.4 percentage points.
+- The base case assumes every G3/4 event carries the full hospitalization cost.
+  Savings disappear if only about 10% (Scenario 1) or 25% (Scenario 2) of
+  events are costly, or fewer.
+- Scenario 1's cut-point (about 75.8 ng/mL) reproduces the pooled
+  dose-modification rate and is not a clinical threshold. The
+  algorithm-restricted Scenario 2 gives about one third of the savings.
+- PSA distribution widths for the probability inputs are analyst assumptions.
+- The validation cohort is reconstructed from published summary statistics.
+  There is no patient-level validation data.
 
 ---
 
@@ -275,26 +439,9 @@ If you use this repository, please cite:
 
 ## AI Tools Disclosure
 
-Claude (Anthropic, Sonnet 4, 2025–2026) was used for code review, parameter
-verification, documentation, and sensitivity analysis design. Perplexity AI
-and Grammarly were used for reference verification and grammar checking.
+Claude (Anthropic) was used for code review, parameter verification,
+documentation, sensitivity analysis design, and the PSA and scenario-comparison
+scripts (`09_psa.R`, `10_scenario_comparison.R`). Perplexity AI and Grammarly
+were used for reference verification and grammar checking.
 All pharmacometric decisions, parameter selection, model design, and scientific
 interpretation are the sole responsibility of the primary author.
-
----
-
-## Status
-
-| Item | v1.0 | v2.0 |
-|------|------|------|
-| PK parameters | ✅ | ✅ Verified + corrected |
-| PD parameters | ❌ Non-probability values | ✅ Corrected (E0=0.66, Emax=0.22) |
-| Simulation engine | ❌ Ignored PK params | ✅ PK-derived Cmin |
-| Sensitivity analysis | ❌ Hardcoded | ✅ Computed analytically |
-| Hospitalization citation | ❌ Tai 2017 (wrong) | ✅ Dulisse & Cosler 2012 |
-| Parameter consistency | ❌ 5 files disagreed | ✅ Single source: parameters.RData |
-| Validation framework | ❌ Synthetic n=100 | ✅ Three-tier, 9/9 PASS |
-| METHODS.md | ✅ | ✅ Fully updated |
-| LIMITATIONS.md | ✅ | ✅ Fully updated |
-| Manuscript target | Pharmaceutics (MDPI) | JOPP / PharmacoEconomics Open |
-| Prospective validation | ⏳ Planned | ⏳ Planned (n=60–80 per arm) |
