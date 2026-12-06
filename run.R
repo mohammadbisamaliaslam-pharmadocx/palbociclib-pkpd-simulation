@@ -104,7 +104,7 @@ run_step <- function(step_num, step_name, script_path) {
 
 pipeline_start <- proc.time()
 steps_passed   <- 0
-steps_total    <- 8
+steps_total    <- 11
 
 # STEP 1 — Model Setup (parameters, calibration checks)
 # Generates: data/parameters.RData, prints parameter table
@@ -172,6 +172,25 @@ if (ok) steps_passed <- steps_passed + 1
 #            figures/08_NNT_Infographic.png
 #            figures/08_Economic_Summary.png
 ok <- run_step(8, "Cost Analysis & Economic Visualisation", "src/08_cost_visualisation.R")
+if (ok) steps_passed <- steps_passed + 1
+
+# STEP 9 - Probabilistic sensitivity analysis, broad scenario (base case)
+# Generates: outputs/09_PSA_*_broad.csv, figures/09_PSA_*_broad.png
+psa_scenario <- "broad"
+ok <- run_step(9, "PSA - broad scenario (base case)", "src/09_psa.R")
+if (ok) steps_passed <- steps_passed + 1
+
+# STEP 10 - Probabilistic sensitivity analysis, algorithm-restricted scenario
+# Generates: outputs/09_PSA_*_algorithm.csv, figures/09_PSA_*_algorithm.png
+psa_scenario <- "algorithm"
+ok <- run_step(10, "PSA - algorithm-restricted scenario", "src/09_psa.R")
+if (ok) steps_passed <- steps_passed + 1
+rm(psa_scenario)
+
+# STEP 11 - Scenario comparison (broad vs algorithm-restricted, threshold table)
+# Generates: outputs/10_Scenario_Comparison.csv, outputs/10_Threshold_Table.csv
+#            figures/10_Net_Savings_By_Threshold.png
+ok <- run_step(11, "Scenario Comparison", "src/10_scenario_comparison.R")
 if (ok) steps_passed <- steps_passed + 1
 
 # ==============================================================================

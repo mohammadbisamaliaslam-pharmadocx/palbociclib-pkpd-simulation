@@ -18,7 +18,9 @@
 # before submission).
 # =============================================================================
 
-scenario <- "algorithm"      # <- "broad" or "algorithm"
+# Pick the scenario here, or set psa_scenario before sourcing (run.R does this).
+if (!exists("psa_scenario")) psa_scenario <- "broad"   # "broad" or "algorithm"
+scenario <- psa_scenario
 
 set.seed(12345)
 
