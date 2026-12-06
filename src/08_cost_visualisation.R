@@ -755,7 +755,7 @@ cat(sprintf("  %-40s %s\n","Net saving per patient:",
 cat(sprintf("  %-40s %s\n","Net saving per 1,000 patients:",
             fmt_m(net_savings)))
 cat(sprintf("  %-40s %s\n","ROI on TDM investment:",
-            paste0(round((net_save_pp/tdm_cost)*100,0), "x")))
+            paste0(round((net_save_pp/tdm_cost)*100,0), "%")))
 cat(sprintf("  %-40s %s\n","NNT:", round(NNT,1)))
 cat(sprintf("  %-40s %s\n","Cases prevented per 1,000:",
             round(cases_prevented)))
